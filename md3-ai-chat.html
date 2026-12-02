@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MD3 AI Chat</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&family=JetBrains+Mono&family=Material+Symbols+Rounded" rel="stylesheet">
+<style>
+:root{
+  --primary:#6750A4;--on-primary:#fff;--primary-container:#EADDFF;--on-primary-container:#21005D;
+  --surface:#FEF7FF;--surface-container:#F3EDF7;--surface-container-high:#ECE6F0;--surface-container-highest:#E6E0E9;
+  --on-surface:#1D1B20;--on-surface-variant:#49454F;--outline:#79747E;--error:#B3261E;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --primary:#D0BCFF;--on-primary:#381E72;--primary-container:#4F378B;--on-primary-container:#EADDFF;
+    --surface:#141218;--surface-container:#211F26;--surface-container-high:#2B2930;--surface-container-highest:#36343B;
+    --on-surface:#E6E1E5;--on-surface-variant:#CAC4D0;--outline:#938F99;--error:#F2B8B5;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:Roboto,system-ui,sans-serif;background:var(--surface);color:var(--on-surface);height:100dvh;overflow:hidden;display:flex;flex-direction:column}
+.ms{font-family:'Material Symbols Rounded';font-size:24px;line-height:1;font-weight:normal;font-style:normal;display:inline-block;white-space:nowrap;direction:ltr;-webkit-font-smoothing:antialiased;font-feature-settings:'liga'}
+button{font-family:inherit}
+.icon-btn{width:44px;height:44px;border-radius:50%;border:0;background:transparent;color:var(--on-surface-variant);cursor:pointer;display:grid;place-items:center;transition:background .2s,transform .15s;flex-shrink:0}
+.icon-btn:hover{background:rgba(127,127,127,.14)}
+.icon-btn:active{transform:scale(.9)}
+
+/* drawer */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.32);opacity:0;pointer-events:none;transition:opacity .3s;z-index:15}
+.scrim.on{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;bottom:0;left:0;width:300px;max-width:85vw;background:var(--surface-container);padding:12px;display:flex;flex-direction:column;transform:translateX(-105%);transition:transform .35s cubic-bezier(.2,.8,.2,1);z-index:20;border-radius:0 28px 28px 0}
+.drawer.open{transform:none}
+.drawer-top{display:flex;align-items:center;gap:8px;padding:0 4px;height:52px}
+.brand{font-size:18px;font-weight:500}
+.new-chat{height:52px;border-radius:18px;border:0;background:var(--primary-container);color:var(--on-primary-container);font:500 15px Roboto,sans-serif;display:flex;align-items:center;gap:10px;padding:0 18px;cursor:pointer;margin:10px 0 14px;transition:transform .15s}
+.new-chat:active{transform:scale(.97)}
+.chat-list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
+.chat-item,.nav-item{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:999px;cursor:pointer;font-size:14px;transition:background .2s;border:0;background:none;color:inherit;text-align:left;width:100%}
+.chat-item:hover,.nav-item:hover{background:var(--surface-container-highest)}
+.chat-item.active{background:var(--surface-container-highest);font-weight:500}
+.chat-item .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.del{border:0;background:none;color:var(--on-surface-variant);cursor:pointer;opacity:0;transition:opacity .2s;padding:0}
+.chat-item:hover .del{opacity:1}
+.drawer-foot{border-top:1px solid rgba(127,127,127,.2);padding-top:8px;display:flex;flex-direction:column;gap:2px}
+
+/* app bar */
+.app{flex:1;display:flex;flex-direction:column;min-height:0}
+.bar{height:64px;display:flex;align-items:center;gap:8px;padding:0 12px;flex-shrink:0}
+.spacer{flex:1}
+.model-chip{height:38px;padding:0 12px 0 16px;border-radius:999px;border:0;background:transparent;color:inherit;font-size:14px;display:flex;align-items:center;gap:4px;cursor:pointer;transition:background .2s}
+.model-chip:hover{background:rgba(127,127,127,.14)}
+
+/* messages */
+.messages{flex:1;overflow-y:auto;display:flex;flex-direction:column;padding:12px max(16px,calc((100% - 760px)/2)) 24px;scroll-behavior:smooth}
+.row{display:flex;margin:8px 0;animation:in .35s cubic-bezier(.2,.8,.2,1);max-width:100%}
+.row.user{justify-content:flex-end}
+.bubble{max-width:min(82%,640px);padding:12px 16px;border-radius:24px 24px 24px 6px;background:var(--surface-container-high);line-height:1.55;font-size:15px;word-wrap:break-word;overflow-wrap:anywhere;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.row.user .bubble{background:var(--primary-container);color:var(--on-primary-container);border-radius:24px 24px 6px 24px}
+.row.error .bubble{background:#F9DEDC;color:#410E0B}
+.bubble img{max-width:100%;max-height:280px;border-radius:16px;display:block;margin-bottom:6px}
+.bubble code{font-family:'JetBrains Mono',monospace;font-size:13px;background:rgba(127,127,127,.18);padding:1px 6px;border-radius:6px}
+.code{margin:8px 0;border-radius:16px;overflow:hidden;background:var(--surface-container-highest)}
+.code-h{display:flex;justify-content:space-between;align-items:center;padding:6px 12px;font-size:12px;color:var(--on-surface-variant)}
+.code-h button{border:0;background:none;color:var(--primary);cursor:pointer;font-size:12px;padding:4px 6px}
+.code pre{margin:0;padding:12px;overflow-x:auto;font:13px/1.45 'JetBrains Mono',monospace}
+iframe.preview{width:100%;height:340px;border:0;border-radius:16px;background:#fff;margin-top:8px;animation:in .4s}
+.dots i{display:inline-block;width:7px;height:7px;margin:0 3px;border-radius:50%;background:var(--on-surface-variant);animation:bob 1.2s infinite}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+.empty{margin:auto;text-align:center;animation:in .5s}
+.orb{width:72px;height:72px;margin:0 auto 18px;border-radius:50%;display:grid;place-items:center;background:var(--primary-container);color:var(--on-primary-container)}
+.orb .ms{font-size:36px}
+.empty h2{font-size:28px;font-weight:400;margin:0;color:var(--on-surface)}
+
+/* composer */
+.composer-wrap{padding:8px max(16px,calc((100% - 760px)/2)) max(16px,env(safe-area-inset-bottom));flex-shrink:0}
+.pending{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.pchip{display:flex;align-items:center;gap:6px;padding:6px 6px 6px 8px;border-radius:14px;background:var(--surface-container-high);font-size:13px;animation:in .25s}
+.pchip img{width:36px;height:36px;object-fit:cover;border-radius:8px}
+.pchip button{border:0;background:none;color:inherit;cursor:pointer;padding:2px;display:grid}
+.composer{display:flex;align-items:flex-end;gap:4px;background:var(--surface-container-high);border-radius:28px;padding:6px 8px 6px 6px;box-shadow:0 2px 8px rgba(0,0,0,.12);transition:box-shadow .25s}
+.composer:focus-within{box-shadow:0 6px 20px rgba(0,0,0,.18)}
+textarea{flex:1;border:0;background:transparent;resize:none;font:16px Roboto,system-ui,sans-serif;color:inherit;padding:11px 4px;outline:none;max-height:180px;line-height:1.4}
+.send{width:44px;height:44px;border-radius:50%;border:0;background:var(--primary);color:var(--on-primary);display:grid;place-items:center;cursor:pointer;transition:transform .15s,opacity .2s;flex-shrink:0}
+.send:active{transform:scale(.9)}
+.send:disabled{opacity:.38;cursor:default}
+.hint{text-align:center;font-size:12px;color:var(--on-surface-variant);margin-top:8px}
+
+/* dialog & snack */
+.dialog{position:fixed;left:50%;top:50%;transform:translate(-50%,-46%) scale(.94);opacity:0;pointer-events:none;width:min(440px,calc(100vw - 32px));max-height:80vh;overflow:auto;background:var(--surface-container-high);border-radius:28px;padding:24px;z-index:40;transition:.3s cubic-bezier(.2,.8,.2,1)}
+.dialog.on{opacity:1;transform:translate(-50%,-50%);pointer-events:auto}
+.dialog h2{margin:0 0 12px;font-size:22px;font-weight:500}
+.dialog p{color:var(--on-surface-variant);font-size:14px;line-height:1.5;margin:0 0 8px}
+.field{width:100%;padding:14px;border-radius:12px;border:1px solid var(--outline);background:transparent;color:inherit;font:15px Roboto,sans-serif;margin:8px 0 4px;outline:none}
+.field:focus{border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary)}
+.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.btn{height:40px;padding:0 20px;border-radius:999px;border:0;cursor:pointer;font:500 14px Roboto,sans-serif;transition:transform .15s}
+.btn:active{transform:scale(.95)}
+.btn.filled{background:var(--primary);color:var(--on-primary)}
+.btn.text{background:none;color:var(--primary)}
+.opt{display:flex;align-items:center;gap:12px;padding:12px;border-radius:16px;cursor:pointer;transition:background .2s}
+.opt:hover{background:var(--surface-container-highest)}
+.opt.sel{color:var(--primary)}
+.opt small{display:block;color:var(--on-surface-variant);font-size:12px;margin-top:2px}
+.snack{position:fixed;left:50%;bottom:120px;transform:translate(-50%,20px);opacity:0;background:var(--on-surface);color:var(--surface);padding:12px 20px;border-radius:12px;transition:.3s;z-index:50;font-size:14px;pointer-events:none;white-space:nowrap}
+.snack.on{opacity:1;transform:translate(-50%,0)}
+
+.caret{display:inline-block;width:2px;height:1.05em;background:var(--primary);margin-left:2px;vertical-align:text-bottom;border-radius:1px;animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+
+/* theme overrides from settings */
+html[data-theme="light"]{--primary:#6750A4;--on-primary:#fff;--primary-container:#EADDFF;--on-primary-container:#21005D;--surface:#FEF7FF;--surface-container:#F3EDF7;--surface-container-high:#ECE6F0;--surface-container-highest:#E6E0E9;--on-surface:#1D1B20;--on-surface-variant:#49454F;--outline:#79747E;--error:#B3261E}
+html[data-theme="dark"]{--primary:#D0BCFF;--on-primary:#381E72;--primary-container:#4F378B;--on-primary-container:#EADDFF;--surface:#141218;--surface-container:#211F26;--surface-container-high:#2B2930;--surface-container-highest:#36343B;--on-surface:#E6E1E5;--on-surface-variant:#CAC4D0;--outline:#938F99;--error:#F2B8B5}
+html[data-size="s"] .bubble{font-size:13.5px}
+html[data-size="l"] .bubble{font-size:17px}
+html[data-anim="off"] *,html[data-anim="off"] *::before,html[data-anim="off"] *::after{animation:none!important;transition:none!important}
+
+/* settings panel */
+.panel{position:fixed;inset:0;background:var(--surface);z-index:30;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+.panel.on{transform:none}
+.p-top{display:flex;align-items:center;gap:8px;padding:12px;height:64px;flex-shrink:0;border-bottom:1px solid rgba(127,127,127,.15)}
+.p-top h2{font-size:20px;font-weight:500;margin:0}
+.p-body{flex:1;overflow-y:auto;padding:16px max(16px,calc((100% - 640px)/2)) 40px}
+.card{background:var(--surface-container);border-radius:24px;padding:4px 20px 14px;margin-bottom:16px;animation:in .45s both;animation-delay:calc(var(--i) * 70ms)}
+.card h3{font-size:12px;font-weight:500;color:var(--primary);text-transform:uppercase;letter-spacing:.06em;margin:14px 0 4px}
+.item{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;min-height:56px}
+.item.col{flex-direction:column;align-items:stretch}
+.lbl{font-size:15px}
+.lbl small{display:block;color:var(--on-surface-variant);font-size:12px;margin-top:2px}
+.seg{display:flex;background:var(--surface-container-highest);border-radius:999px;padding:3px;flex-shrink:0}
+.seg button{border:0;background:none;padding:7px 12px;border-radius:999px;color:var(--on-surface-variant);cursor:pointer;font:500 13px Roboto,sans-serif;transition:background .3s,color .3s}
+.seg button.on{background:var(--primary);color:var(--on-primary)}
+.switch{position:relative;width:52px;height:32px;flex-shrink:0;cursor:pointer}
+.switch input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;z-index:1}
+.track{position:absolute;inset:0;border-radius:999px;border:2px solid var(--outline);background:var(--surface-container-highest);transition:background .3s,border-color .3s}
+.thumb{position:absolute;top:4px;left:4px;width:20px;height:20px;border-radius:50%;background:var(--outline);transition:transform .35s cubic-bezier(.2,.8,.2,1),background .3s}
+.switch input:checked + .track{background:var(--primary);border-color:var(--primary)}
+.switch input:checked + .track .thumb{transform:translateX(20px);background:var(--on-primary)}
+.range{width:100%;accent-color:var(--primary);margin-top:8px}
+.area{width:100%;min-height:90px;border-radius:14px;border:1px solid var(--outline);background:transparent;color:inherit;font:15px Roboto,sans-serif;padding:12px;resize:vertical;outline:none;margin-top:8px}
+.area:focus{border-color:var(--primary)}
+.btn.tonal{background:var(--primary-container);color:var(--on-primary-container);height:36px}
+.btn.danger{background:transparent;color:var(--error);border:1px solid var(--error);height:36px}
+.about{display:flex;gap:14px;align-items:center;padding:12px 0}
+.about .ms{font-size:32px;color:var(--primary)}
+.about small{display:block;color:var(--on-surface-variant)}
+@keyframes in{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes bob{0%,80%,100%{transform:translateY(0);opacity:.4}40%{transform:translateY(-5px);opacity:1}}
+</style>
+</head>
+<body>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer">
+  <div class="drawer-top">
+    <button class="icon-btn" id="closeDrawer"><span class="ms">menu_open</span></button>
+    <span class="brand">MD3 AI</span>
+  </div>
+  <button class="new-chat" id="newChat"><span class="ms">add</span>Новый чат</button>
+  <div class="chat-list" id="chatList"></div>
+  <div class="drawer-foot">
+    <button class="nav-item" id="openSettings"><span class="ms">settings</span>Настройки</button>
+    <button class="nav-item" id="openKey"><span class="ms">key</span>API-ключ Groq</button>
+    <button class="nav-item" id="clearAll"><span class="ms">delete_sweep</span>Удалить все чаты</button>
+  </div>
+</aside>
+
+<main class="app">
+  <header class="bar">
+    <button class="icon-btn" id="menuBtn"><span class="ms">menu</span></button>
+    <button class="model-chip" id="modelBtn"><span id="modelName"></span><span class="ms">expand_more</span></button>
+    <div class="spacer"></div>
+    <button class="icon-btn" id="newBtn" title="Новый чат"><span class="ms">edit_square</span></button>
+  </header>
+
+  <section class="messages" id="messages"></section>
+
+  <div class="composer-wrap">
+    <div class="pending" id="pending"></div>
+    <div class="composer">
+      <button class="icon-btn" id="attachBtn" title="Прикрепить"><span class="ms">attach_file</span></button>
+      <textarea id="input" rows="1" placeholder="Спросите что-нибудь"></textarea>
+      <button class="send" id="sendBtn" title="Отправить"><span class="ms">arrow_upward</span></button>
+    </div>
+    <input type="file" id="fileInput" multiple accept="image/*,.txt,.md,.js,.ts,.py,.json,.csv,.html,.css,.xml,.log" hidden>
+  </div>
+</main>
+
+<div class="scrim" id="dlgScrim" style="z-index:35"></div>
+<div class="dialog" id="dialog"><h2 id="dlgTitle"></h2><div id="dlgBody"></div></div>
+<div class="panel" id="panel">
+  <div class="p-top">
+    <button class="icon-btn" id="pClose"><span class="ms">arrow_back</span></button>
+    <h2>Настройки</h2>
+  </div>
+  <div class="p-body" id="pBody"></div>
+</div>
+<div class="snack" id="snack"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const URL_API = 'https://api.groq.com/openai/v1/chat/completions';
+const VISION = 'meta-llama/llama-4-scout-17b-16e-instruct';
+const MODELS = [
+  {id:'llama-3.3-70b-versatile', name:'Llama 3.3 70B', desc:'Умная, для сложных задач'},
+  {id:'llama-3.1-8b-instant', name:'Llama 3.1 8B', desc:'Очень быстрая'},
+  {id:'openai/gpt-oss-120b', name:'GPT-OSS 120B', desc:'Большая модель'},
+  {id:'qwen/qwen3-32b', name:'Qwen3 32B', desc:'Хорошо пишет код'},
+  {id:VISION, name:'Llama 4 Scout', desc:'Понимает картинки'}
+];
+const SUGG = ['Сделай лендинг в одном HTML-файле','Объясни квантовые компьютеры простыми словами','Придумай идею для мобильного приложения','Нарисуй красивую анимированную кнопку'];
+const SYS = 'Ты дружелюбный умный ассистент. Отвечай на языке пользователя. Если просят HTML/CSS/JS, давай полный рабочий код в одном блоке ```html.';
+
+let S = JSON.parse(localStorage.getItem('md3ai') || 'null') || {key:'', model:MODELS[0].id, chats:[], cur:null};
+let pend = [], busy = false;
+
+function save(){
+  try { localStorage.setItem('md3ai', JSON.stringify(S)); }
+  catch(e){
+    S.chats.forEach(c => c.messages.forEach(m => delete m.images));
+    try { localStorage.setItem('md3ai', JSON.stringify(S)); } catch(_){}
+    snack('Память заполнена, картинки не сохранены');
+  }
+}
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cur = () => S.chats.find(c => c.id === S.cur);
+
+function md(src){
+  const parts = src.split(/```(\w*)\n?([\s\S]*?)```/g);
+  let out = '';
+  for (let i = 0; i < parts.length; i++){
+    if (i % 3 === 0){
+      out += esc(parts[i]).replace(/`([^`\n]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>');
+    } else if (i % 3 === 1){
+      const lang = parts[i], code = parts[i+1] || '';
+      const prev = /^(html|svg)$/i.test(lang) ? `<button onclick="preview(this)" data-code="${encodeURIComponent(code)}">Превью</button>` : '';
+      out += `<div class="code"><div class="code-h"><span>${esc(lang||'code')}</span><span>${prev}<button onclick="copyCode(this)">Копировать</button></span></div><pre>${esc(code)}</pre></div>`;
+      i++;
+    }
+  }
+  return out;
+}
+window.copyCode = btn => {
+  navigator.clipboard.writeText(btn.closest('.code').querySelector('pre').textContent);
+  btn.textContent = 'Скопировано'; setTimeout(() => btn.textContent = 'Копировать', 1500);
+};
+window.preview = btn => {
+  const f = document.createElement('iframe');
+  f.className = 'preview'; f.setAttribute('sandbox','allow-scripts');
+  f.srcdoc = decodeURIComponent(btn.dataset.code);
+  btn.closest('.code').after(f);
+  btn.disabled = true; btn.textContent = 'Открыто';
+};
+
+function bubble(m, n, caret){
+  const full = m.text || '';
+  const txt = n == null ? full : full.slice(0, n);
+  const imgs = (m.images||[]).map(u => `<img src="${u}">`).join('');
+  let body;
+  if (m.role === 'assistant') body = md(txt) + (caret ? '<span class="caret"></span>' : '') || '<span class="dots"><i></i><i></i><i></i></span>';
+  else body = esc(txt).replace(/\n/g,'<br>');
+  return `<div class="row ${m.role}${m.error?' error':''}"><div class="bubble">${imgs}${body}</div></div>`;
+}
+
+function renderAll(){
+  const list = $('chatList');
+  list.innerHTML = S.chats.map(c => `<div class="chat-item ${c.id===S.cur?'active':''}" data-id="${c.id}"><span class="ms">chat_bubble</span><span class="t">${esc(c.title)}</span><button class="del" data-del="${c.id}"><span class="ms">close</span></button></div>`).join('');
+  $('modelName').textContent = (MODELS.find(m => m.id === S.model) || MODELS[0]).name;
+  const c = cur();
+  const box = $('messages');
+  if (!c || !c.messages.length){
+    box.innerHTML = `<div class="empty"><div class="orb"><span class="ms">auto_awesome</span></div><h2>Чем могу помочь?</h2></div>`;
+  } else {
+    box.innerHTML = c.messages.map(bubble).join('');
+  }
+  box.scrollTop = box.scrollHeight;
+}
+let typer = {timer:null, shown:0, msg:null};
+function updateLast(m){
+  if (typer.msg !== m){ typer.msg = m; typer.shown = 0; }
+  if (!typer.timer) typer.timer = setInterval(tick, 18);
+}
+function tick(){
+  const m = typer.msg;
+  if (!m){ clearInterval(typer.timer); typer.timer = null; return; }
+  const full = m.text || '';
+  if (typer.shown < full.length){
+    typer.shown = Math.min(full.length, typer.shown + Math.max(1, Math.ceil((full.length - typer.shown) / 6)));
+  }
+  const done = !busy && typer.shown >= full.length;
+  const rows = $('messages').querySelectorAll('.row');
+  const last = rows[rows.length-1];
+  if (last) last.outerHTML = bubble(m, typer.shown, !done);
+  const box = $('messages'); box.scrollTop = box.scrollHeight;
+  if (done){
+    clearInterval(typer.timer); typer.timer = null; typer.msg = null;
+    renderAll();
+  }
+}
+
+function renderPending(){
+  $('pending').innerHTML = pend.map((a,i) => `<div class="pchip">${a.kind==='img' ? `<img src="${a.data}">` : '<span class="ms">description</span>'}<span>${esc(a.name)}</span><button data-rm="${i}"><span class="ms" style="font-size:18px">close</span></button></div>`).join('');
+}
+
+function snack(text){
+  const s = $('snack'); s.textContent = text; s.classList.add('on');
+  clearTimeout(snack.t); snack.t = setTimeout(() => s.classList.remove('on'), 2200);
+}
+
+function newChat(){
+  const c = {id: Date.now().toString(36), title:'Новый чат', messages:[]};
+  S.chats.unshift(c); S.cur = c.id; save(); renderAll(); closeDrawer();
+}
+function openDrawer(){ $('drawer').classList.add('open'); $('scrim').classList.add('on'); }
+function closeDrawer(){ $('drawer').classList.remove('open'); $('scrim').classList.remove('on'); }
+
+function dlg(title, html, ready){
+  $('dlgTitle').textContent = title; $('dlgBody').innerHTML = html;
+  $('dialog').classList.add('on'); $('dlgScrim').classList.add('on');
+  ready && ready();
+}
+function closeDlg(){ $('dialog').classList.remove('on'); $('dlgScrim').classList.remove('on'); }
+$('dlgScrim').onclick = closeDlg;
+
+function openKey(){
+  dlg('API-ключ Groq', `<p>Ключ хранится только в этом браузере и отправляется только на api.groq.com.</p>
+    <input class="field" id="keyIn" type="password" placeholder="gsk_..." value="${esc(S.key)}">
+    <div class="actions"><button class="btn text" id="cancelK">Отмена</button><button class="btn filled" id="saveK">Сохранить</button></div>`,
+  () => {
+    $('keyIn').focus();
+    $('saveK').onclick = () => { S.key = $('keyIn').value.trim(); save(); closeDlg(); snack(S.key ? 'Ключ сохранён' : 'Ключ удалён'); };
+    $('cancelK').onclick = closeDlg;
+  });
+}
+function openModels(){
+  dlg('Модель', MODELS.map(m => `<div class="opt ${m.id===S.model?'sel':''}" data-m="${m.id}"><span class="ms">${m.id===S.model?'radio_button_checked':'radio_button_unchecked'}</span><div>${m.name}<small>${m.desc}</small></div></div>`).join(''),
+  () => document.querySelectorAll('[data-m]').forEach(el => el.onclick = () => { S.model = el.dataset.m; save(); closeDlg(); renderAll(); }));
+}
+
+function readFile(f, asImage){
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result);
+    r.onerror = rej;
+    asImage ? r.readAsDataURL(f) : r.readAsText(f);
+  });
+}
+$('fileInput').onchange = async e => {
+  for (const f of e.target.files){
+    try {
+      if (f.type.startsWith('image/')){
+        if (f.size > 8e6){ snack('Картинка больше 8 МБ'); continue; }
+        pend.push({kind:'img', name:f.name, data: await readFile(f, true)});
+      } else {
+        let t = await readFile(f, false);
+        if (t.length > 60000) t = t.slice(0, 60000) + '\n...[обрезано]';
+        pend.push({kind:'file', name:f.name, data:t});
+      }
+    } catch(_){ snack('Не удалось прочитать ' + f.name); }
+  }
+  e.target.value = ''; renderPending();
+};
+$('pending').onclick = e => {
+  const b = e.target.closest('[data-rm]'); if (!b) return;
+  pend.splice(+b.dataset.rm, 1); renderPending();
+};
+
+function toApi(m){
+  if (m.images && m.images.length)
+    return {role:m.role, content:[{type:'text', text:m.text || 'Опиши изображение'}, ...m.images.map(u => ({type:'image_url', image_url:{url:u}}))]};
+  return {role:m.role, content:m.text};
+}
+
+async function send(text){
+  if (busy) return;
+  text = (text ?? $('input').value).trim();
+  if (!text && !pend.length) return;
+  if (!S.key){ openKey(); return; }
+  if (!cur()) newChat();
+  const c = cur();
+
+  const imgs = [];
+  let ftxt = '';
+  pend.forEach(a => a.kind === 'img' ? imgs.push(a.data) : ftxt += `\n\n📎 ${a.name}:\n\`\`\`\n${a.data}\n\`\`\``);
+  const userMsg = {role:'user', text:(text + ftxt).trim(), images:imgs};
+  c.messages.push(userMsg);
+  if (c.messages.length === 1) c.title = (text || 'Файл').slice(0, 40);
+  const asst = {role:'assistant', text:''};
+  c.messages.push(asst);
+
+  $('input').value = ''; resize(); pend = []; renderPending();
+  busy = true; $('sendBtn').disabled = true;
+  renderAll(); save();
+
+  const hist = c.messages.slice(0,-1).slice(-S.settings.hist).map(toApi);
+  const needVision = hist.some(m => Array.isArray(m.content));
+  const body = {
+    model: needVision ? VISION : S.model,
+    stream: true, temperature: S.settings.temp,
+    messages: [{role:'system', content: S.settings.sys || SYS}, ...hist]
+  };
+
+  try {
+    const res = await fetch(URL_API, {
+      method:'POST',
+      headers:{Authorization:'Bearer ' + S.key, 'Content-Type':'application/json'},
+      body: JSON.stringify(body)
+    });
+    if (!res.ok){
+      const t = await res.text();
+      throw new Error(res.status === 401 ? 'Неверный ключ Groq' : res.status + ': ' + t.slice(0,160));
+    }
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    while (true){
+      const {done, value} = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, {stream:true});
+      let idx;
+      while ((idx = buf.indexOf('\n')) >= 0){
+        const line = buf.slice(0, idx).trim();
+        buf = buf.slice(idx + 1);
+        if (!line.startsWith('data:')) continue;
+        const d = line.slice(5).trim();
+        if (d === '[DONE]') continue;
+        try {
+          const delta = JSON.parse(d).choices?.[0]?.delta?.content;
+          if (delta){ asst.text += delta; updateLast(asst); }
+        } catch(_){}
+      }
+    }
+  } catch(e){
+    asst.text = asst.text || ('⚠️ ' + e.message);
+    asst.error = true;
+    snack('Ошибка запроса');
+  } finally {
+    busy = false; $('sendBtn').disabled = false;
+    save(); if (!typer.timer) renderAll();
+  }
+}
+
+function resize(){
+  const t = $('input'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 180) + 'px';
+}
+
+/* settings */
+const DEF = {theme:'system', size:'m', anim:true, temp:0.7, hist:20, sys:'', enter:true};
+S.settings = Object.assign({}, DEF, S.settings || {});
+
+function applySettings(){
+  const h = document.documentElement, v = S.settings;
+  if (v.theme === 'system') h.removeAttribute('data-theme'); else h.setAttribute('data-theme', v.theme);
+  h.setAttribute('data-size', v.size);
+  h.setAttribute('data-anim', v.anim ? 'on' : 'off');
+}
+function setSet(k, v){ S.settings[k] = v; save(); applySettings(); }
+function seg(k, opts){
+  return `<div class="seg" data-k="${k}">${opts.map(([v,l]) => `<button data-v="${v}" class="${String(S.settings[k]) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+}
+function sw(k){
+  return `<label class="switch"><input type="checkbox" data-sw="${k}" ${S.settings[k] ? 'checked' : ''}><span class="track"><span class="thumb"></span></span></label>`;
+}
+function card(i, title, inner){ return `<section class="card" style="--i:${i}"><h3>${title}</h3>${inner}</section>`; }
+function item(label, sub, control){
+  return `<div class="item"><div class="lbl"><div>${label}</div>${sub ? `<small>${sub}</small>` : ''}</div>${control}</div>`;
+}
+function renderSettings(){
+  const v = S.settings;
+  $('pBody').innerHTML = [
+    card(0, 'Оформление',
+      item('Тема', '', seg('theme', [['system','Авто'],['light','Светлая'],['dark','Тёмная']])) +
+      item('Размер текста', '', seg('size', [['s','S'],['m','M'],['l','L']])) +
+      item('Анимации', 'Плавные переходы и печать текста', sw('anim'))),
+    card(1, 'Чат',
+      `<div class="item col"><div class="lbl"><div>Температура</div><small>Креативность ответов: <b id="tVal">${Number(v.temp).toFixed(2)}</b></small></div><input type="range" class="range" min="0" max="1.5" step="0.05" value="${v.temp}" data-range="temp"></div>` +
+      item('Сообщений в контексте', 'Сколько последних сообщений видит модель', seg('hist', [[10,'10'],[20,'20'],[40,'40']])) +
+      item('Отправка по Enter', 'Выкл: Enter переносит строку, отправка через Ctrl+Enter', sw('enter'))),
+    card(2, 'Системный промпт',
+      `<textarea class="area" id="sysIn" placeholder="Например: отвечай кратко и по делу">${esc(v.sys)}</textarea><div class="actions"><button class="btn text" data-act="sysReset">Сбросить</button><button class="btn filled" data-act="sysSave">Сохранить</button></div>`),
+    card(3, 'Данные',
+      item('Экспорт чатов', 'Скачать все диалоги в JSON', `<button class="btn tonal" data-act="export">Экспорт</button>`) +
+      item('API-ключ Groq', S.key ? 'Ключ сохранён' : 'Ключ не задан', `<button class="btn tonal" data-act="key">Изменить</button>`) +
+      item('Удалить все чаты', '', `<button class="btn danger" data-act="clear">Удалить</button>`)),
+    card(4, 'О приложении',
+      `<div class="about"><span class="ms">auto_awesome</span><div><b>MD3 AI</b><small>Версия 1.1 · Groq API</small></div></div>`)
+  ].join('');
+}
+function openPanel(){ renderSettings(); $('panel').classList.add('on'); closeDrawer(); }
+function closePanel(){ $('panel').classList.remove('on'); }
+
+$('openSettings').onclick = openPanel;
+$('pClose').onclick = closePanel;
+$('pBody').onclick = e => {
+  const b = e.target.closest('[data-v]');
+  if (b){
+    const k = b.parentElement.dataset.k;
+    const val = k === 'hist' ? +b.dataset.v : b.dataset.v;
+    setSet(k, val); renderSettings(); return;
+  }
+  const a = e.target.closest('[data-act]');
+  if (!a) return;
+  const act = a.dataset.act;
+  if (act === 'sysSave'){ setSet('sys', $('sysIn').value.trim()); snack('Промпт сохранён'); }
+  if (act === 'sysReset'){ setSet('sys', ''); $('sysIn').value = ''; snack('Промпт сброшен'); }
+  if (act === 'export'){
+    const blob = new Blob([JSON.stringify(S.chats, null, 2)], {type:'application/json'});
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob); link.download = 'md3-ai-chats.json'; link.click();
+    snack('Экспорт готов');
+  }
+  if (act === 'key') openKey();
+  if (act === 'clear') $('clearAll').click();
+};
+$('pBody').onchange = e => {
+  if (e.target.dataset.sw) setSet(e.target.dataset.sw, e.target.checked);
+};
+$('pBody').oninput = e => {
+  if (e.target.dataset.range){
+    const t = +e.target.value;
+    $('tVal').textContent = t.toFixed(2);
+    setSet('temp', t);
+  }
+};
+
+/* events */
+$('menuBtn').onclick = openDrawer;
+$('closeDrawer').onclick = closeDrawer;
+$('scrim').onclick = closeDrawer;
+$('newBtn').onclick = newChat;
+$('newChat').onclick = newChat;
+$('openKey').onclick = () => { closeDrawer(); openKey(); };
+$('modelBtn').onclick = openModels;
+$('attachBtn').onclick = () => $('fileInput').click();
+$('sendBtn').onclick = () => send();
+$('input').oninput = resize;
+$('input').onkeydown = e => {
+  if (e.key !== 'Enter' || e.isComposing) return;
+  const sendNow = S.settings.enter ? !e.shiftKey : (e.ctrlKey || e.metaKey);
+  if (sendNow){ e.preventDefault(); send(); }
+};
+$('clearAll').onclick = () => {
+  dlg('Удалить все чаты?', `<p>Все диалоги будут удалены без возможности восстановления. Ключ сохранится.</p>
+    <div class="actions"><button class="btn text" id="cn">Отмена</button><button class="btn filled" id="ok">Удалить</button></div>`,
+  () => {
+    $('cn').onclick = closeDlg;
+    $('ok').onclick = () => { S.chats = []; S.cur = null; newChat(); closeDlg(); closeDrawer(); snack('Чаты удалены'); };
+  });
+};
+$('chatList').onclick = e => {
+  const d = e.target.closest('[data-del]');
+  if (d){
+    e.stopPropagation();
+    S.chats = S.chats.filter(c => c.id !== d.dataset.del);
+    if (S.cur === d.dataset.del) S.cur = S.chats[0]?.id || null;
+    save(); renderAll(); return;
+  }
+  const it = e.target.closest('[data-id]');
+  if (it){ S.cur = it.dataset.id; save(); renderAll(); closeDrawer(); }
+};
+$('messages').onclick = e => {
+  const s = e.target.closest('[data-sugg]');
+  if (s) send(s.dataset.sugg);
+};
+
+/* init */
+applySettings();
+if (!S.chats.length) newChat();
+else if (!cur()) S.cur = S.chats[0].id;
+renderAll();
+if (!S.key) setTimeout(() => snack('Добавьте ключ Groq в меню'), 600);
+</script>
+</body>
+</html>
